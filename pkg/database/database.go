@@ -3,7 +3,6 @@ package database
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"maps"
 	"slices"
@@ -177,14 +176,16 @@ func (db *postgresDatabase) Cleanup() error {
 	return nil
 }
 
-var ErrPostNotFound = errors.New("post not found")
-
 func (db *postgresDatabase) query(ctx context.Context, builder sq.SelectBuilder) (pgx.Rows, error) {
 	query, args, err := builder.ToSql()
 	if err != nil {
 		return nil, err
 	}
-	return db.pool.Query(ctx, query, args...)
+	rows, err := db.pool.Query(ctx, query, args...)
+	if err != nil {
+		return nil, mapDatabaseError(err)
+	}
+	return rows, nil
 }
 
 func (db *postgresDatabase) GetPost(ctx context.Context, id string) (*PostResource, error) {
@@ -196,7 +197,11 @@ func (db *postgresDatabase) GetPost(ctx context.Context, id string) (*PostResour
 		return nil, err
 	}
 
-	return pgx.CollectExactlyOneRow(rows, pgx.RowToAddrOfStructByName[PostResource])
+	post, err := pgx.CollectExactlyOneRow(rows, pgx.RowToAddrOfStructByName[PostResource])
+	if err != nil {
+		return nil, mapDatabaseError(err)
+	}
+	return post, nil
 }
 
 func (db *postgresDatabase) GetPosts(ctx context.Context, filter *PostFilter) (*PostsResponse, error) {
@@ -221,7 +226,7 @@ func (db *postgresDatabase) GetPosts(ctx context.Context, filter *PostFilter) (*
 
 	posts, err := pgx.CollectRows(rows, pgx.RowToStructByName[PostResource])
 	if err != nil {
-		return nil, err
+		return nil, mapDatabaseError(err)
 	}
 
 	return &PostsResponse{Posts: posts}, nil
@@ -253,7 +258,7 @@ func (db *postgresDatabase) SavePost(ctx context.Context, post *Post) error {
 
 	_, err = db.pool.Exec(ctx, query, args...)
 	if err != nil {
-		return err
+		return mapDatabaseError(err)
 	}
 
 	return nil
@@ -272,7 +277,7 @@ func (db *postgresDatabase) UpdatePost(ctx context.Context, id string, post *Pos
 
 	result, err := db.pool.Exec(ctx, query, args...)
 	if err != nil {
-		return err
+		return mapDatabaseError(err)
 	}
 	if result.RowsAffected() == 0 {
 		return ErrPostNotFound
@@ -293,7 +298,7 @@ func (db *postgresDatabase) DeletePost(ctx context.Context, id string) error {
 
 	result, err := db.pool.Exec(ctx, query, args...)
 	if err != nil {
-		return err
+		return mapDatabaseError(err)
 	}
 	if result.RowsAffected() == 0 {
 		return ErrPostNotFound

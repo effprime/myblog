@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/effprime/blog/pkg/database"
-	"github.com/jackc/pgx/v5"
 )
 
 type Handler struct {
@@ -193,11 +192,16 @@ func (h *Handler) DeletePost(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) writeDatabaseError(w http.ResponseWriter, err error) {
-	if errors.Is(err, pgx.ErrNoRows) || errors.Is(err, database.ErrPostNotFound) {
-		writeError(w, http.StatusNotFound, "post not found")
-		return
+	switch {
+	case errors.Is(err, database.ErrPostNotFound):
+		writeAPIError(w, http.StatusNotFound, "post_not_found", "post not found")
+	case errors.Is(err, database.ErrPostConflict):
+		writeAPIError(w, http.StatusConflict, "post_conflict", "post conflicts with existing data")
+	case errors.Is(err, database.ErrDatabaseUnavailable):
+		writeAPIError(w, http.StatusServiceUnavailable, "database_unavailable", "database unavailable")
+	default:
+		writeAPIError(w, http.StatusInternalServerError, "internal_error", "internal server error")
 	}
-	writeError(w, http.StatusInternalServerError, "internal server error")
 }
 
 func decodeJSON(w http.ResponseWriter, r *http.Request, dst any) error {
@@ -235,7 +239,15 @@ func writeJSON(w http.ResponseWriter, status int, value any) {
 }
 
 func writeError(w http.ResponseWriter, status int, message string) {
-	writeJSON(w, status, map[string]string{"error": message})
+	writeAPIError(w, status, httpStatusCode(status), message)
+}
+
+func writeAPIError(w http.ResponseWriter, status int, code, message string) {
+	writeJSON(w, status, map[string]string{"code": code, "message": message})
+}
+
+func httpStatusCode(status int) string {
+	return strings.ToLower(strings.ReplaceAll(http.StatusText(status), " ", "_"))
 }
 
 func parseUintQuery(value string) (uint64, error) {
