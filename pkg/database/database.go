@@ -3,6 +3,7 @@ package database
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"maps"
 	"slices"
@@ -176,11 +177,7 @@ func (db *postgresDatabase) Cleanup() error {
 	return nil
 }
 
-type ErrPostNotFound struct{}
-
-func (e *ErrPostNotFound) Error() string {
-	return "post not found"
-}
+var ErrPostNotFound = errors.New("post not found")
 
 func (db *postgresDatabase) query(ctx context.Context, builder sq.SelectBuilder) (pgx.Rows, error) {
 	query, args, err := builder.ToSql()
@@ -278,7 +275,7 @@ func (db *postgresDatabase) UpdatePost(ctx context.Context, id string, post *Pos
 		return err
 	}
 	if result.RowsAffected() == 0 {
-		return &ErrPostNotFound{}
+		return ErrPostNotFound
 	}
 
 	return nil
@@ -299,7 +296,7 @@ func (db *postgresDatabase) DeletePost(ctx context.Context, id string) error {
 		return err
 	}
 	if result.RowsAffected() == 0 {
-		return &ErrPostNotFound{}
+		return ErrPostNotFound
 	}
 
 	return nil

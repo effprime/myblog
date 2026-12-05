@@ -13,11 +13,16 @@ import (
 )
 
 type Handler struct {
-	db database.Database
+	db   database.Database
+	auth Authenticator
 }
 
 func New(db database.Database) *Handler {
 	return &Handler{db: db}
+}
+
+func NewWithAuth(db database.Database, authenticator Authenticator) *Handler {
+	return &Handler{db: db, auth: authenticator}
 }
 
 func NewHandler(db database.Database) *Handler {
@@ -27,16 +32,43 @@ func NewHandler(db database.Database) *Handler {
 func (h *Handler) Routes() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /posts", h.GetPosts)
-	mux.HandleFunc("POST /posts", h.CreatePost)
 	mux.HandleFunc("GET /posts/{id}", h.GetPost)
-	mux.HandleFunc("PATCH /posts/{id}", h.UpdatePost)
-	mux.HandleFunc("PUT /posts/{id}", h.UpdatePost)
-	mux.HandleFunc("DELETE /posts/{id}", h.DeletePost)
+
+	createPost := http.HandlerFunc(h.CreatePost)
+	updatePost := http.HandlerFunc(h.UpdatePost)
+	deletePost := http.HandlerFunc(h.DeletePost)
+	if h.auth != nil {
+		createPost = h.requirePermission("post:write", createPost)
+		updatePost = h.requirePermission("post:write", updatePost)
+		deletePost = h.requirePermission("post:delete", deletePost)
+	}
+
+	mux.Handle("POST /posts", createPost)
+	mux.Handle("PATCH /posts/{id}", updatePost)
+	mux.Handle("PUT /posts/{id}", updatePost)
+	mux.Handle("DELETE /posts/{id}", deletePost)
 	return mux
 }
 
 func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	h.Routes().ServeHTTP(w, r)
+}
+
+func (h *Handler) requirePermission(permission string, next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		identity, err := h.auth.Authenticate(r)
+		if err != nil {
+			writeError(w, http.StatusUnauthorized, "unauthorized")
+			return
+		}
+		if !identity.HasPermission(permission) {
+			writeError(w, http.StatusForbidden, "insufficient permissions")
+			return
+		}
+
+		ctx := WithIdentity(r.Context(), identity)
+		next(w, r.WithContext(ctx))
+	}
 }
 
 func (h *Handler) GetPost(w http.ResponseWriter, r *http.Request) {
@@ -161,8 +193,7 @@ func (h *Handler) DeletePost(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) writeDatabaseError(w http.ResponseWriter, err error) {
-	var notFound *database.ErrPostNotFound
-	if errors.Is(err, pgx.ErrNoRows) || errors.As(err, &notFound) {
+	if errors.Is(err, pgx.ErrNoRows) || errors.Is(err, database.ErrPostNotFound) {
 		writeError(w, http.StatusNotFound, "post not found")
 		return
 	}
