@@ -95,7 +95,7 @@ func (app *server) login(w http.ResponseWriter, r *http.Request) {
 		"response_type":         {"code"},
 		"client_id":             {app.config.Auth0ClientID},
 		"redirect_uri":          {redirectURI},
-		"scope":                 {"openid profile email offline_access post:read post:write post:delete"},
+		"scope":                 {"openid profile email"},
 		"audience":              {app.config.Auth0Audience},
 		"state":                 {state},
 		"code_challenge":        {codeChallenge(verifier)},
@@ -112,7 +112,12 @@ func (app *server) callback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if providerError := r.URL.Query().Get("error"); providerError != "" {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"code": "login_failed", "message": providerError})
+		description := r.URL.Query().Get("error_description")
+		if description == "" {
+			description = providerError
+		}
+		log.Printf("Auth0 login failed: %s: %s", providerError, description)
+		writeJSON(w, http.StatusBadRequest, map[string]string{"code": "login_failed", "message": description})
 		return
 	}
 

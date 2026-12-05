@@ -1,13 +1,26 @@
 # Blog Monorepo
 
-A blog application composed of separate API, BFF, and UI projects.
+A blog application composed of three independent projects:
 
-## Projects
+- [API](api/README.md): Go REST API and PostgreSQL data access.
+- [BFF](bff/README.md): Go backend-for-frontend that owns browser sessions and proxies API requests.
+- [UI](ui/README.md): React and TypeScript SPA.
 
-- `api/`: Go REST API and PostgreSQL data access.
-- `bff/`: Go backend-for-frontend; owns browser sessions and proxies API requests.
-- `ui/`: React and TypeScript SPA.
-- `migrations/`: Database migrations are located under `api/migrations/`.
+Database migrations live in [api/migrations](api/migrations).
+
+## Architecture
+
+```text
+Browser
+  -> UI (React)
+  -> /auth/* and /api/*
+     -> BFF (Go)
+        -> Auth0
+        -> API (Go)
+           -> PostgreSQL
+```
+
+The browser uses an HTTP-only session cookie created by the BFF. It does not receive Auth0 access or refresh tokens. The BFF forwards access tokens to the API and requires CSRF tokens for mutations.
 
 ## Development
 
