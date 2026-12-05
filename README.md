@@ -31,6 +31,7 @@ AUTH0_DOMAIN="tenant.us.auth0.com" \
 AUTH0_CLIENT_ID="your-auth0-client-id" \
 AUTH0_CLIENT_SECRET="your-auth0-client-secret" \
 AUTH0_AUDIENCE="https://blog-api" \
+AUTH0_ALLOWED_EMAILS="you@example.com" \
 docker compose up --build
 ```
 

@@ -52,6 +52,42 @@ func TestSessionMeAndCsrf(t *testing.T) {
 	}
 }
 
+func TestAllowedEmailPolicy(t *testing.T) {
+	config := bffConfig{AllowedEmails: parseAllowedEmails("User@Example.com, second@example.com")}
+	if !config.isAllowedEmail("user@example.com") {
+		t.Fatal("allowed email was rejected")
+	}
+	if config.isAllowedEmail("someone@example.com") {
+		t.Fatal("unlisted email was allowed")
+	}
+}
+
+func TestSessionPermissionMapping(t *testing.T) {
+	session := &session{Permissions: []string{"post:read", "post:write", "post:delete"}}
+	if !session.hasPermission("post:write") || !session.hasPermission("post:delete") {
+		t.Fatalf("permissions = %v", session.Permissions)
+	}
+	if session.hasPermission("post:admin") {
+		t.Fatal("unexpected permission granted")
+	}
+}
+
+func TestMutationRequiresPermission(t *testing.T) {
+	store := newSessionStore()
+	store.putSession("session-id", &session{CSRFToken: "csrf-token", Permissions: []string{"post:read"}})
+	app := &server{sessions: store, apiProxy: nil}
+
+	request := httptest.NewRequest(http.MethodPost, "/posts", nil)
+	request.AddCookie(&http.Cookie{Name: sessionCookieName, Value: "session-id"})
+	request.Header.Set("X-CSRF-Token", "csrf-token")
+	response := httptest.NewRecorder()
+	app.proxyAPI(response, request)
+
+	if response.Code != http.StatusForbidden {
+		t.Fatalf("proxy mutation status = %d, want %d", response.Code, http.StatusForbidden)
+	}
+}
+
 func TestMutationRequiresCSRF(t *testing.T) {
 	store := newSessionStore()
 	store.putSession("session-id", &session{CSRFToken: "csrf-token"})

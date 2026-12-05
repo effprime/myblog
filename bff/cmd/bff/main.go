@@ -30,10 +30,14 @@ func main() {
 		Auth0ClientID: environment("AUTH0_CLIENT_ID", ""),
 		Auth0Secret:   environment("AUTH0_CLIENT_SECRET", ""),
 		Auth0Audience: environment("AUTH0_AUDIENCE", ""),
+		AllowedEmails: parseAllowedEmails(environment("AUTH0_ALLOWED_EMAILS", "")),
 		CookieSecure:  environment("COOKIE_SECURE", "false") == "true",
 	}
 	if config.Auth0Domain == "" || config.Auth0ClientID == "" || config.Auth0Secret == "" || config.Auth0Audience == "" {
 		log.Fatal("AUTH0_DOMAIN, AUTH0_CLIENT_ID, AUTH0_CLIENT_SECRET, and AUTH0_AUDIENCE are required")
+	}
+	if len(config.AllowedEmails) == 0 {
+		log.Fatal("AUTH0_ALLOWED_EMAILS is required")
 	}
 
 	upstream, err := url.Parse(config.APIURL)
@@ -95,7 +99,7 @@ func (app *server) login(w http.ResponseWriter, r *http.Request) {
 		"response_type":         {"code"},
 		"client_id":             {app.config.Auth0ClientID},
 		"redirect_uri":          {redirectURI},
-		"scope":                 {"openid profile email"},
+		"scope":                 {"openid profile email post:read post:write post:delete"},
 		"audience":              {app.config.Auth0Audience},
 		"state":                 {state},
 		"code_challenge":        {codeChallenge(verifier)},
@@ -139,6 +143,10 @@ func (app *server) callback(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadGateway, map[string]string{"code": "userinfo_failed", "message": "could not retrieve user information"})
 		return
 	}
+	if !app.config.isAllowedEmail(identity.Email) {
+		writeJSON(w, http.StatusForbidden, map[string]string{"code": "login_not_allowed", "message": "this account is not allowed to access the blog"})
+		return
+	}
 
 	sessionID, err := randomString(32)
 	if err != nil {
@@ -154,6 +162,7 @@ func (app *server) callback(w http.ResponseWriter, r *http.Request) {
 	expiresAt := time.Now().Add(time.Duration(tokens.ExpiresIn) * time.Second)
 	app.sessions.putSession(sessionID, &session{
 		Subject: identity.Subject, Name: identity.Name, Email: identity.Email,
+		Permissions: []string{"post:read", "post:write", "post:delete"},
 		AccessToken: tokens.AccessToken, RefreshToken: tokens.RefreshToken,
 		ExpiresAt: expiresAt, CSRFToken: csrfToken,
 	})
@@ -186,7 +195,7 @@ func (app *server) me(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusUnauthorized, map[string]string{"code": "unauthenticated", "message": "not logged in"})
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"subject": session.Subject, "name": session.Name, "email": session.Email, "csrfToken": session.CSRFToken})
+	writeJSON(w, http.StatusOK, map[string]any{"subject": session.Subject, "name": session.Name, "email": session.Email, "permissions": session.Permissions, "csrfToken": session.CSRFToken})
 }
 
 func (app *server) csrf(w http.ResponseWriter, r *http.Request) {
@@ -207,6 +216,19 @@ func (app *server) proxyAPI(w http.ResponseWriter, r *http.Request) {
 		}
 		if r.Header.Get("X-CSRF-Token") != session.CSRFToken {
 			writeJSON(w, http.StatusForbidden, map[string]string{"code": "csrf_failed", "message": "invalid CSRF token"})
+			return
+		}
+
+		requiredPermission := ""
+		if r.Method == http.MethodPost && r.URL.Path == "/posts" {
+			requiredPermission = "post:write"
+		} else if (r.Method == http.MethodPatch || r.Method == http.MethodPut) && strings.HasPrefix(r.URL.Path, "/posts/") {
+			requiredPermission = "post:write"
+		} else if r.Method == http.MethodDelete && strings.HasPrefix(r.URL.Path, "/posts/") {
+			requiredPermission = "post:delete"
+		}
+		if requiredPermission != "" && !session.hasPermission(requiredPermission) {
+			writeJSON(w, http.StatusForbidden, map[string]string{"code": "insufficient_permissions", "message": "insufficient permissions"})
 			return
 		}
 	}

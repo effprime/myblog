@@ -13,11 +13,6 @@ import (
 	"time"
 )
 
-var (
-	errUnauthenticated = errors.New("unauthenticated")
-	errInvalidState    = errors.New("invalid login state")
-)
-
 type bffConfig struct {
 	Address       string
 	APIURL        string
@@ -26,6 +21,7 @@ type bffConfig struct {
 	Auth0ClientID string
 	Auth0Secret   string
 	Auth0Audience string
+	AllowedEmails map[string]struct{}
 	CookieSecure  bool
 }
 
@@ -59,6 +55,7 @@ type session struct {
 	Subject      string
 	Name         string
 	Email        string
+	Permissions  []string
 	AccessToken  string
 	RefreshToken string
 	ExpiresAt    time.Time
@@ -106,6 +103,31 @@ func (store *sessionStore) deleteSession(id string) {
 	store.mu.Lock()
 	delete(store.sessions, id)
 	store.mu.Unlock()
+}
+
+func parseAllowedEmails(value string) map[string]struct{} {
+	allowed := make(map[string]struct{})
+	for _, email := range strings.Split(value, ",") {
+		email = strings.ToLower(strings.TrimSpace(email))
+		if email != "" {
+			allowed[email] = struct{}{}
+		}
+	}
+	return allowed
+}
+
+func (config bffConfig) isAllowedEmail(email string) bool {
+	_, allowed := config.AllowedEmails[strings.ToLower(strings.TrimSpace(email))]
+	return allowed
+}
+
+func (session *session) hasPermission(permission string) bool {
+	for _, granted := range session.Permissions {
+		if granted == permission {
+			return true
+		}
+	}
+	return false
 }
 
 func randomString(size int) (string, error) {

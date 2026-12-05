@@ -19,6 +19,7 @@ The backend-for-frontend manages Auth0 authorization-code login, HTTP-only sessi
 | `AUTH0_CLIENT_ID` | Yes | | Auth0 regular-web-application client ID |
 | `AUTH0_CLIENT_SECRET` | Yes | | Auth0 regular-web-application client secret |
 | `AUTH0_AUDIENCE` | Yes | | Blog API audience |
+| `AUTH0_ALLOWED_EMAILS` | Yes | | Comma-separated emails allowed to create sessions |
 | `COOKIE_SECURE` | No | `false` | Set `true` when serving HTTPS |
 
 Configure Auth0 callback and logout URLs for the UI origin:
@@ -54,3 +55,7 @@ The server listens on `http://localhost:8081` by default.
 - `/api/*`: authenticated proxy to the blog API
 
 Mutating `/api/*` requests require `X-CSRF-Token` from the session. The BFF adds the access bearer token when forwarding requests.
+
+## Personal access allowlist
+
+Set `AUTH0_ALLOWED_EMAILS` to one or more comma-separated emails. A login session is created only for an exact email match. The matching session receives `post:read`, `post:write`, and `post:delete` permissions. Other authenticated users receive `403 login_not_allowed` and no session.
