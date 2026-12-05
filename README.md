@@ -1,135 +1,48 @@
-# Blog API
+# Blog Monorepo
 
-A REST API for blog posts, built in Go with PostgreSQL.
+A blog application composed of separate API, BFF, and UI projects.
 
-Authentication is injected through the handler package. Public reads remain available; mutating operations require an authenticator implementation.
+## Projects
 
-## Requirements
+- `api/`: Go REST API and PostgreSQL data access.
+- `bff/`: Go backend-for-frontend; owns browser sessions and proxies API requests.
+- `ui/`: React and TypeScript SPA.
+- `migrations/`: Database migrations are located under `api/migrations/`.
 
-- Go 1.26+
-- PostgreSQL
+## Development
 
-## Configuration
-
-| Environment variable | Required | Default | Description |
-| --- | --- | --- | --- |
-| `DATABASE_DSN` | Yes | | PostgreSQL connection string |
-| `DATABASE_TABLE` | No | `posts` | PostgreSQL table name |
-| `HTTP_ADDRESS` | No | `:8080` | HTTP listen address |
-| `AUTH0_DOMAIN` | Yes | | Auth0 tenant domain, for example `tenant.us.auth0.com` |
-| `AUTH0_AUDIENCE` | Yes | | Auth0 API identifier/audience |
-
-Run the database migration in `migrations/000001_initial_schema.up.sql`, then start the API:
-
-```bash
-DATABASE_DSN="postgres://user:password@localhost:5432/blog?sslmode=disable" go run .
-```
-
-The API listens on `http://localhost:8080` by default.
-
-### Auth0 authentication
-
-Start the API with an Auth0 tenant and API audience:
+Start PostgreSQL and the API, BFF, and UI with Docker Compose:
 
 ```bash
 AUTH0_DOMAIN="tenant.us.auth0.com" \
+AUTH0_CLIENT_ID="your-auth0-client-id" \
+AUTH0_CLIENT_SECRET="your-auth0-client-secret" \
 AUTH0_AUDIENCE="https://blog-api" \
-DATABASE_DSN="postgres://user:password@localhost:5432/blog?sslmode=disable" \
-go run .
+docker compose up --build
 ```
 
-The authenticator validates Auth0 RS256 access JWTs against the tenant JWKS endpoint. It requires the exact issuer `https://<domain>/` and configured audience. Auth0 `scope` and `permissions` claims are combined into normalized API permissions.
+Local ports:
 
-Required permissions:
+- UI: `http://localhost:3000`
+- BFF: `http://localhost:8081`
+- API: `http://localhost:8080`
+- PostgreSQL: `localhost:5432`
 
-- `POST /posts`, `PATCH /posts/{id}`, and `PUT /posts/{id}`: `post:write`
-- `DELETE /posts/{id}`: `post:delete`
+The BFF proxies API requests from `/api/*` to the blog API. It uses Auth0 authorization-code flow with PKCE, stores OAuth tokens in server-side sessions, sets an HTTP-only session cookie, and requires an `X-CSRF-Token` header for mutations.
 
-### Authentication interface
+Configure this regular web application in Auth0:
 
-The HTTP handlers depend on a provider-independent `Authenticator` interface:
+- Allowed callback URLs: `http://localhost:3000/auth/callback`
+- Allowed logout URLs: `http://localhost:3000`
+- Allowed web origins: `http://localhost:3000`
+- Grant types: Authorization Code, Refresh Token
 
-```go
-type Authenticator interface {
-    Authenticate(r *http.Request) (*Identity, error)
-}
-```
+Enable RBAC and add API permissions `post:read`, `post:write`, and `post:delete` to the access token. The API also accepts `scope` and `permissions` claims.
 
-An implementation returns an `Identity` with a subject and normalized permissions:
-
-- `post:write` for create and update
-- `post:delete` for delete
-
-The provider implementation decides how credentials are validated and which provider claims map to those permissions. A later BFF may implement this interface by validating a session and resolving the user's permissions.
-
-## API
-
-### List posts
-
-```http
-GET /posts
-```
-
-Optional query parameters:
-
-- `author`
-- `contents` or `q`
-- `created_at_start`, `created_at_end`
-- `updated_at_start`, `updated_at_end`
-- `limit`
-- `offset`
-
-Time filters use RFC 3339 format.
-
-### Get a post
-
-```http
-GET /posts/{id}
-```
-
-### Create a post
-
-```http
-POST /posts
-Content-Type: application/json
-
-{
-  "contents": "Post contents",
-  "author": "Author name"
-}
-```
-
-Both fields are required.
-
-### Update a post
-
-```http
-PATCH /posts/{id}
-Content-Type: application/json
-
-{
-  "contents": "Updated contents",
-  "author": "Author name"
-}
-```
-
-`PUT /posts/{id}` is also supported.
-
-### Delete a post
-
-```http
-DELETE /posts/{id}
-```
-
-## Docker
-
-Build and run the image:
+## Individual projects
 
 ```bash
-docker build -t blog-api .
-docker run --rm -p 8080:8080 \
-  -e DATABASE_DSN="postgres://user:password@host.docker.internal:5432/blog?sslmode=disable" \
-  -e AUTH0_DOMAIN="tenant.us.auth0.com" \
-  -e AUTH0_AUDIENCE="https://blog-api" \
-  blog-api
+cd api && go test ./...
+cd bff && go test ./...
+cd ui && npm install && npm run build
 ```
