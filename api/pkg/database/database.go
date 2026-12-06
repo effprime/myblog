@@ -236,11 +236,7 @@ func (db *postgresDatabase) SavePost(ctx context.Context, post *Post) error {
 	now := time.Now()
 	id := uuid.New()
 
-	resource := PostResource{
-		ID:        id.String(),
-		CreatedAt: now,
-		UpdatedAt: now,
-	}
+	resource := newPostResource(post, id.String(), now)
 
 	psql := sq.StatementBuilder.PlaceholderFormat(sq.Dollar)
 
@@ -262,6 +258,15 @@ func (db *postgresDatabase) SavePost(ctx context.Context, post *Post) error {
 	}
 
 	return nil
+}
+
+func newPostResource(post *Post, id string, now time.Time) PostResource {
+	return PostResource{
+		Post:      *post,
+		ID:        id,
+		CreatedAt: now,
+		UpdatedAt: now,
+	}
 }
 
 func (db *postgresDatabase) UpdatePost(ctx context.Context, id string, post *Post) error {

@@ -3,10 +3,32 @@ package database
 import (
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 )
+
+func TestNewPostResourcePreservesPostFields(t *testing.T) {
+	post := &Post{Contents: "Post body", Author: "Ada"}
+	resource := newPostResource(post, "post-id", time.Now())
+
+	values, err := resource.ToColumnValues()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	columns := make(map[string]any, len(values.Columns))
+	for i, column := range values.Columns {
+		columns[column] = values.Values[i]
+	}
+	if columns["contents"] != post.Contents {
+		t.Fatalf("contents = %v, want %q", columns["contents"], post.Contents)
+	}
+	if columns["author"] != post.Author {
+		t.Fatalf("author = %v, want %q", columns["author"], post.Author)
+	}
+}
 
 func TestMapDatabaseError(t *testing.T) {
 	tests := []struct {
