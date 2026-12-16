@@ -90,7 +90,14 @@ article {
   padding: 28px 0;
 }
 
-article p { grid-column: 1 / -1; margin: 0; line-height: 1.65; font-size: 18px; }
+article p {
+  grid-column: 1 / -1;
+  margin: 0;
+  line-height: 1.65;
+  font-size: 18px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
 
 .post-meta { display: flex; gap: 12px; color: #77705f; font-size: 13px; }
 

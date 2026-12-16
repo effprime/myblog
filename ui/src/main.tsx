@@ -157,7 +157,7 @@ function App() {
           {posts.map((post) => (
             <article key={post.id}>
               <div className="post-meta">
-                <span>{post.author}</span>
+                <span>{post.author.trim() || 'Unknown author'}</span>
                 <time>{new Date(post.created_at).toLocaleDateString()}</time>
               </div>
               <p>{post.contents}</p>
