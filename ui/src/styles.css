@@ -170,6 +170,8 @@ textarea {
   resize: vertical;
 }
 .composer .primary { justify-self: start; }
+.composer-actions { display: flex; align-items: center; gap: 10px; }
+.composer-actions .primary { justify-self: auto; }
 
 .status { min-height: 20px; color: var(--muted); }
 .empty-state { color: var(--muted); padding: 48px 0; }
@@ -196,12 +198,20 @@ article {
 .post-content a { color: var(--accent); text-underline-offset: 3px; }
 .post-content img { display: block; max-width: 100%; height: auto; margin: 20px 0; }
 .post-content blockquote { margin-left: 0; border-left: 3px solid var(--line); padding-left: 16px; color: var(--muted); }
-.post-content code { border-radius: 3px; background: var(--code); padding: 2px 5px; font-size: 0.9em; }
+.post-content code { border-radius: 3px; background: var(--code); padding: 2px 5px; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 0.9em; }
 .post-content pre { max-width: 100%; overflow-x: auto; border-radius: 4px; background: #1d2520; padding: 16px; color: #f4f6f3; }
 .post-content pre code { background: transparent; padding: 0; color: inherit; }
+.post-content .hljs-comment, .post-content .hljs-quote { color: #aab6ad; }
+.post-content .hljs-keyword, .post-content .hljs-selector-tag, .post-content .hljs-literal { color: #ff9eae; }
+.post-content .hljs-string, .post-content .hljs-regexp, .post-content .hljs-addition { color: #b9e68c; }
+.post-content .hljs-number, .post-content .hljs-symbol, .post-content .hljs-bullet { color: #f4c98b; }
+.post-content .hljs-title, .post-content .hljs-built_in, .post-content .hljs-type { color: #8bd5f7; }
+.post-content .hljs-attr, .post-content .hljs-property, .post-content .hljs-params { color: #d8b6ff; }
+.post-content .katex-display { max-width: 100%; overflow-x: auto; overflow-y: hidden; padding: 4px 0; }
 .post-content table { display: block; max-width: 100%; overflow-x: auto; border-collapse: collapse; }
 .post-content th, .post-content td { border: 1px solid var(--line); padding: 7px 10px; text-align: left; }
 .post-meta { display: flex; gap: 12px; color: var(--muted); font-family: ui-monospace, monospace; font-size: 12px; }
+.post-actions { display: flex; grid-column: 1 / -1; justify-content: flex-end; gap: 10px; }
 
 .pagination { justify-content: center; gap: 18px; padding: 32px 0; color: var(--muted); font-family: ui-monospace, monospace; font-size: 12px; }
 
@@ -220,5 +230,5 @@ article {
   .site-nav { gap: 10px; }
   .theme-switch span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   article { gap: 12px; }
-  article .danger { grid-column: 1; justify-self: start; }
+  .post-actions { justify-content: flex-start; }
 }

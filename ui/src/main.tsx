@@ -1,7 +1,11 @@
 import { FormEvent, StrictMode, useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import ReactMarkdown from 'react-markdown'
+import rehypeHighlight from 'rehype-highlight'
+import rehypeKatex from 'rehype-katex'
 import remarkGfm from 'remark-gfm'
+import remarkMath from 'remark-math'
+import 'katex/dist/katex.min.css'
 import './styles.css'
 
 type Identity = {
@@ -52,10 +56,15 @@ function App() {
   const [loading, setLoading] = useState(true)
   const [page, setPage] = useState(0)
   const [hasNextPage, setHasNextPage] = useState(false)
+  const [editContents, setEditContents] = useState('')
+  const [savingEdit, setSavingEdit] = useState(false)
   const [theme, setTheme] = useState<Theme>(initialTheme)
   const pathname = window.location.pathname
+  const editMatch = pathname.match(/^\/edit\/([^/]+)$/)
+  const editPostId = editMatch?.[1] || null
   const isHomePage = pathname === '/'
   const isNewPostPage = pathname === '/new'
+  const isEditPostPage = editPostId !== null
   const isBlogPage = pathname === '/blog'
   const author = identity?.name.trim() || identity?.email.trim() || identity?.subject || ''
 
@@ -91,8 +100,27 @@ function App() {
     localStorage.setItem('blog-theme', theme)
   }, [theme])
 
+  async function loadPostForEditing() {
+    if (!editPostId) return
+    setLoading(true)
+    setStatus('')
+    try {
+      const post = await request<Post>(`/api/posts/${editPostId}`)
+      setEditContents(post.contents)
+    } catch (error) {
+      setStatus(error instanceof Error ? error.message : 'Could not load post')
+    } finally {
+      setLoading(false)
+    }
+  }
+
   useEffect(() => {
-    void Promise.all([loadSession(), loadPosts()])
+    void loadSession()
+    if (editPostId) {
+      void loadPostForEditing()
+    } else {
+      void loadPosts()
+    }
   }, [])
 
   async function createPost(event: FormEvent) {
@@ -112,6 +140,28 @@ function App() {
       window.location.assign('/blog')
     } catch (error) {
       setStatus(error instanceof Error ? error.message : 'Could not create post')
+    }
+  }
+
+  async function saveEdit(event: FormEvent) {
+    event.preventDefault()
+    if (!identity || !editPostId || savingEdit) return
+    setSavingEdit(true)
+    setStatus('Saving...')
+    try {
+      await request<Post>(`/api/posts/${editPostId}`, {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-CSRF-Token': identity.csrfToken,
+        },
+        body: JSON.stringify({ contents: editContents }),
+      })
+      window.location.assign('/blog')
+    } catch (error) {
+      setStatus(error instanceof Error ? error.message : 'Could not update post')
+    } finally {
+      setSavingEdit(false)
     }
   }
 
@@ -203,6 +253,34 @@ function App() {
         ) : (
           <p className="empty-state">Sign in to create a post.</p>
         )
+      ) : isEditPostPage ? (
+        loading ? (
+          <p className="empty-state">Loading post...</p>
+        ) : identity ? (
+          <section className="composer" aria-labelledby="edit-title">
+            <p className="eyebrow">Editing as {author}</p>
+            <h1 id="edit-title">Edit post</h1>
+            <form onSubmit={saveEdit}>
+              <label>
+                Contents
+                <textarea
+                  value={editContents}
+                  onChange={(event) => setEditContents(event.target.value)}
+                  disabled={savingEdit}
+                  required
+                />
+              </label>
+              <div className="composer-actions">
+                <button className="primary" type="submit" disabled={savingEdit}>
+                  {savingEdit ? 'Saving...' : 'Save'}
+                </button>
+                <a className="quiet" href="/blog">Cancel</a>
+              </div>
+            </form>
+          </section>
+        ) : (
+          <p className="empty-state">Sign in to edit posts.</p>
+        )
       ) : (
         <>
           <div className="page-heading">
@@ -220,10 +298,18 @@ function App() {
                     <time>{new Date(post.created_at).toLocaleDateString()}</time>
                   </div>
                   <div className="post-content">
-                    <ReactMarkdown remarkPlugins={[remarkGfm]}>{post.contents}</ReactMarkdown>
+                    <ReactMarkdown
+                      remarkPlugins={[remarkGfm, remarkMath]}
+                      rehypePlugins={[rehypeKatex, [rehypeHighlight, { detect: true }]]}
+                    >
+                      {post.contents}
+                    </ReactMarkdown>
                   </div>
                   {identity && (
-                    <button className="danger" type="button" onClick={() => void deletePost(post.id)}>Delete</button>
+                    <div className="post-actions">
+                      <a className="quiet" href={`/edit/${post.id}`}>Edit</a>
+                      <button className="danger" type="button" onClick={() => void deletePost(post.id)}>Delete</button>
+                    </div>
                   )}
                 </article>
               ))}
