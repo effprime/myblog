@@ -1,7 +1,9 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
+	"io"
 	"log"
 	"net/http"
 	"net/http/httputil"
@@ -181,12 +183,12 @@ func (app *server) logout(w http.ResponseWriter, r *http.Request) {
 	}
 	app.clearSessionCookie(w)
 
+	response := map[string]string{"status": "logged_out"}
 	if app.discovery.EndSessionEndpoint != "" {
 		values := url.Values{"returnTo": {app.config.PublicURL}, "client_id": {app.config.Auth0ClientID}}
-		http.Redirect(w, r, app.discovery.EndSessionEndpoint+"?"+values.Encode(), http.StatusFound)
-		return
+		response["logoutUrl"] = app.discovery.EndSessionEndpoint + "?" + values.Encode()
 	}
-	writeJSON(w, http.StatusOK, map[string]string{"status": "logged_out"})
+	writeJSON(w, http.StatusOK, response)
 }
 
 func (app *server) me(w http.ResponseWriter, r *http.Request) {
@@ -231,6 +233,12 @@ func (app *server) proxyAPI(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, http.StatusForbidden, map[string]string{"code": "insufficient_permissions", "message": "insufficient permissions"})
 			return
 		}
+		if (r.Method == http.MethodPost || r.Method == http.MethodPatch || r.Method == http.MethodPut) && strings.HasPrefix(r.URL.Path, "/posts") {
+			if err := setRequestAuthor(r, session.displayName()); err != nil {
+				writeJSON(w, http.StatusBadRequest, map[string]string{"code": "invalid_json", "message": "invalid post body"})
+				return
+			}
+		}
 	}
 
 	_, session, ok := app.currentSession(r)
@@ -261,6 +269,31 @@ func (app *server) currentSession(r *http.Request) (string, *session, bool) {
 	}
 	value, ok := app.sessions.getSession(cookie.Value)
 	return cookie.Value, value, ok
+}
+
+func setRequestAuthor(r *http.Request, author string) error {
+	body, err := io.ReadAll(io.LimitReader(r.Body, 1<<20))
+	if err != nil {
+		return err
+	}
+
+	var payload map[string]json.RawMessage
+	if err := json.Unmarshal(body, &payload); err != nil {
+		return err
+	}
+	encodedAuthor, err := json.Marshal(author)
+	if err != nil {
+		return err
+	}
+	payload["author"] = encodedAuthor
+
+	body, err = json.Marshal(payload)
+	if err != nil {
+		return err
+	}
+	r.Body = io.NopCloser(bytes.NewReader(body))
+	r.ContentLength = int64(len(body))
+	return nil
 }
 
 func (app *server) setSessionCookie(w http.ResponseWriter, sessionID string) {

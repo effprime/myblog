@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 )
@@ -59,6 +60,55 @@ func TestAllowedEmailPolicy(t *testing.T) {
 	}
 	if config.isAllowedEmail("someone@example.com") {
 		t.Fatal("unlisted email was allowed")
+	}
+}
+
+func TestSetRequestAuthorUsesSessionIdentity(t *testing.T) {
+	request := httptest.NewRequest(http.MethodPost, "/posts", strings.NewReader(`{"contents":"Hello","author":"Spoofed"}`))
+
+	if err := setRequestAuthor(request, "Ada"); err != nil {
+		t.Fatal(err)
+	}
+
+	var post struct {
+		Contents string `json:"contents"`
+		Author   string `json:"author"`
+	}
+	if err := json.NewDecoder(request.Body).Decode(&post); err != nil {
+		t.Fatal(err)
+	}
+	if post.Contents != "Hello" || post.Author != "Ada" {
+		t.Fatalf("post = %#v", post)
+	}
+}
+
+func TestLogoutReturnsProviderURL(t *testing.T) {
+	store := newSessionStore()
+	store.putSession("session-id", &session{CSRFToken: "csrf-token"})
+	app := &server{
+		config:    bffConfig{PublicURL: "http://localhost:3000", Auth0ClientID: "client-id"},
+		discovery: &oidcDiscovery{EndSessionEndpoint: "https://tenant.example/logout"},
+		sessions:  store,
+	}
+	request := httptest.NewRequest(http.MethodPost, "/auth/logout", nil)
+	request.AddCookie(&http.Cookie{Name: sessionCookieName, Value: "session-id"})
+	request.Header.Set("X-CSRF-Token", "csrf-token")
+	response := httptest.NewRecorder()
+
+	app.logout(response, request)
+
+	if response.Code != http.StatusOK {
+		t.Fatalf("logout status = %d, want %d", response.Code, http.StatusOK)
+	}
+	if location := response.Header().Get("Location"); location != "" {
+		t.Fatalf("logout redirect = %q", location)
+	}
+	var body map[string]string
+	if err := json.Unmarshal(response.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(body["logoutUrl"], "https://tenant.example/logout?") {
+		t.Fatalf("logoutUrl = %q", body["logoutUrl"])
 	}
 }
 

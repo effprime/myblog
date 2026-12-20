@@ -1,5 +1,7 @@
 import { FormEvent, StrictMode, useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
+import ReactMarkdown from 'react-markdown'
+import remarkGfm from 'remark-gfm'
 import './styles.css'
 
 type Identity = {
@@ -22,6 +24,16 @@ type APIError = {
   message?: string
 }
 
+type Theme = 'light' | 'dark'
+
+const POSTS_PER_PAGE = 5
+
+function initialTheme(): Theme {
+  const storedTheme = localStorage.getItem('blog-theme')
+  if (storedTheme === 'light' || storedTheme === 'dark') return storedTheme
+  return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
+}
+
 async function request<T>(url: string, options: RequestInit = {}): Promise<T> {
   const response = await fetch(url, { credentials: 'include', ...options })
   const body = await response.json().catch(() => ({}))
@@ -36,10 +48,16 @@ function App() {
   const [identity, setIdentity] = useState<Identity | null>(null)
   const [posts, setPosts] = useState<Post[]>([])
   const [contents, setContents] = useState('')
-  const [author, setAuthor] = useState('')
   const [status, setStatus] = useState('')
   const [loading, setLoading] = useState(true)
-  const isNewPostPage = window.location.pathname === '/new'
+  const [page, setPage] = useState(0)
+  const [hasNextPage, setHasNextPage] = useState(false)
+  const [theme, setTheme] = useState<Theme>(initialTheme)
+  const pathname = window.location.pathname
+  const isHomePage = pathname === '/'
+  const isNewPostPage = pathname === '/new'
+  const isBlogPage = pathname === '/blog'
+  const author = identity?.name.trim() || identity?.email.trim() || identity?.subject || ''
 
   async function loadSession() {
     try {
@@ -49,17 +67,32 @@ function App() {
     }
   }
 
-  async function loadPosts() {
+  async function loadPosts(nextPage = 0) {
+    setLoading(true)
+    setStatus('')
     try {
-      const response = await request<{ Posts: Post[] }>('/api/posts')
-      setPosts(response.Posts || [])
+      const offset = nextPage * POSTS_PER_PAGE
+      const response = await request<{ Posts: Post[] }>(
+        `/api/posts?limit=${POSTS_PER_PAGE + 1}&offset=${offset}`,
+      )
+      const loadedPosts = response.Posts || []
+      setPosts(loadedPosts.slice(0, POSTS_PER_PAGE))
+      setHasNextPage(loadedPosts.length > POSTS_PER_PAGE)
+      setPage(nextPage)
     } catch (error) {
       setStatus(error instanceof Error ? error.message : 'Could not load posts')
+    } finally {
+      setLoading(false)
     }
   }
 
   useEffect(() => {
-    void Promise.all([loadSession(), loadPosts()]).finally(() => setLoading(false))
+    document.documentElement.dataset.theme = theme
+    localStorage.setItem('blog-theme', theme)
+  }, [theme])
+
+  useEffect(() => {
+    void Promise.all([loadSession(), loadPosts()])
   }, [])
 
   async function createPost(event: FormEvent) {
@@ -73,11 +106,10 @@ function App() {
           'Content-Type': 'application/json',
           'X-CSRF-Token': identity.csrfToken,
         },
-        body: JSON.stringify({ contents, author }),
+        body: JSON.stringify({ contents }),
       })
       setContents('')
-      setAuthor('')
-      window.location.assign('/')
+      window.location.assign('/blog')
     } catch (error) {
       setStatus(error instanceof Error ? error.message : 'Could not create post')
     }
@@ -91,8 +123,9 @@ function App() {
         method: 'DELETE',
         headers: { 'X-CSRF-Token': identity.csrfToken },
       })
-      await loadPosts()
-      setStatus('Post deleted')
+      setPosts((currentPosts) => currentPosts.filter((post) => post.id !== id))
+      if (posts.length === 1 && page > 0) await loadPosts(page - 1)
+      setStatus('')
     } catch (error) {
       setStatus(error instanceof Error ? error.message : 'Could not delete post')
     }
@@ -100,48 +133,66 @@ function App() {
 
   async function logout() {
     if (!identity) return
-    await fetch('/auth/logout', {
-      method: 'POST',
-      credentials: 'include',
-      headers: { 'X-CSRF-Token': identity.csrfToken },
-      redirect: 'follow',
-    })
-    window.location.assign('/')
+    const csrfToken = identity.csrfToken
+    setIdentity(null)
+    setStatus('Signing out...')
+    let destination = '/'
+    try {
+      const response = await request<{ logoutUrl?: string }>('/auth/logout', {
+        method: 'POST',
+        headers: { 'X-CSRF-Token': csrfToken },
+      })
+      destination = response.logoutUrl || '/'
+    } catch {
+      destination = '/'
+    }
+    window.location.assign(destination)
   }
 
   return (
     <main className="shell">
       <header className="topbar">
-        <div>
-          <p className="eyebrow">The journal</p>
-          <h1>{isNewPostPage ? 'New post' : 'Recent posts'}</h1>
-        </div>
-        {identity ? (
-          <div className="account">
-            <span>{identity.name || identity.email || identity.subject}</span>
-            {isNewPostPage ? (
-              <a className="quiet" href="/">All posts</a>
-            ) : (
+        <a className="brand" href="/">Field Notes</a>
+        <nav className="site-nav" aria-label="Main navigation">
+          <a className={isBlogPage ? 'active' : ''} href="/blog">Blog</a>
+          <label className="theme-switch">
+            <span>Dark</span>
+            <input
+              type="checkbox"
+              checked={theme === 'dark'}
+              onChange={(event) => setTheme(event.target.checked ? 'dark' : 'light')}
+            />
+          </label>
+          {identity ? (
+            <>
+              <span className="identity">{author}</span>
               <a className="primary" href="/new">New post</a>
-            )}
-            <button className="quiet" type="button" onClick={() => void logout()}>Sign out</button>
-          </div>
-        ) : (
-          <a className="primary" href="/auth/login">Sign in</a>
-        )}
+              <button className="quiet" type="button" onClick={() => void logout()}>Sign out</button>
+            </>
+          ) : (
+            <a className="primary" href="/auth/login">Sign in</a>
+          )}
+        </nav>
       </header>
 
-      {loading ? (
-        <p className="status" role="status">Loading...</p>
+      {isHomePage ? (
+        <section className="home" aria-labelledby="home-title">
+          <p className="eyebrow">Personal journal and project log</p>
+          <h1 id="home-title">Field notes from a life spent making things.</h1>
+          <div className="intro">
+            <p>
+              Practical notes, project updates, and ideas from the workbench. A home for
+              the things I want to remember, refine, and share.
+            </p>
+            <a className="primary" href="/blog">Read the blog</a>
+          </div>
+        </section>
       ) : isNewPostPage ? (
         identity ? (
           <section className="composer" aria-labelledby="composer-title">
-            <h2 id="composer-title">Write a post</h2>
+            <p className="eyebrow">Publishing as {author}</p>
+            <h1 id="composer-title">Write a post</h1>
             <form onSubmit={createPost}>
-              <label>
-                Author
-                <input value={author} onChange={(event) => setAuthor(event.target.value)} required />
-              </label>
               <label>
                 Contents
                 <textarea value={contents} onChange={(event) => setContents(event.target.value)} required />
@@ -153,21 +204,44 @@ function App() {
           <p className="empty-state">Sign in to create a post.</p>
         )
       ) : (
-        <section className="feed" aria-label="Blog posts">
-          {posts.map((post) => (
-            <article key={post.id}>
-              <div className="post-meta">
-                <span>{post.author.trim() || 'Unknown author'}</span>
-                <time>{new Date(post.created_at).toLocaleDateString()}</time>
-              </div>
-              <p>{post.contents}</p>
-              {identity && (
-                <button className="danger" type="button" onClick={() => void deletePost(post.id)}>Delete</button>
+        <>
+          <div className="page-heading">
+            <p className="eyebrow">The journal</p>
+            <h1>Recent posts</h1>
+          </div>
+          {loading ? (
+            <p className="status" role="status">Loading...</p>
+          ) : (
+            <section className="feed" aria-label="Blog posts">
+              {posts.map((post) => (
+                <article key={post.id}>
+                  <div className="post-meta">
+                    <span>{post.author.trim() || 'Unknown author'}</span>
+                    <time>{new Date(post.created_at).toLocaleDateString()}</time>
+                  </div>
+                  <div className="post-content">
+                    <ReactMarkdown remarkPlugins={[remarkGfm]}>{post.contents}</ReactMarkdown>
+                  </div>
+                  {identity && (
+                    <button className="danger" type="button" onClick={() => void deletePost(post.id)}>Delete</button>
+                  )}
+                </article>
+              ))}
+              {!posts.length && !status && <p className="empty-state">No posts yet.</p>}
+              {(page > 0 || hasNextPage) && (
+                <nav className="pagination" aria-label="Post pages">
+                  <button className="quiet" type="button" disabled={page === 0} onClick={() => void loadPosts(page - 1)}>
+                    Newer
+                  </button>
+                  <span>Page {page + 1}</span>
+                  <button className="quiet" type="button" disabled={!hasNextPage} onClick={() => void loadPosts(page + 1)}>
+                    Older
+                  </button>
+                </nav>
               )}
-            </article>
-          ))}
-          {!posts.length && !status && <p className="empty-state">No posts yet.</p>}
-        </section>
+            </section>
+          )}
+        </>
       )}
 
       {status && <p className="status" role="status">{status}</p>}

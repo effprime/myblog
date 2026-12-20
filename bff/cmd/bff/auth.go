@@ -130,6 +130,16 @@ func (session *session) hasPermission(permission string) bool {
 	return false
 }
 
+func (session *session) displayName() string {
+	if name := strings.TrimSpace(session.Name); name != "" {
+		return name
+	}
+	if email := strings.TrimSpace(session.Email); email != "" {
+		return email
+	}
+	return session.Subject
+}
+
 func randomString(size int) (string, error) {
 	bytes := make([]byte, size)
 	if _, err := rand.Read(bytes); err != nil {

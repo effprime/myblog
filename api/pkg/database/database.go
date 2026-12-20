@@ -213,7 +213,7 @@ func (db *postgresDatabase) GetPosts(ctx context.Context, filter *PostFilter) (*
 		return nil, err
 	}
 
-	builder := psql.Select(columnValues.Columns...).From(db.settings.Table)
+	builder := psql.Select(columnValues.Columns...).From(db.settings.Table).OrderBy("created_at DESC")
 
 	if filter != nil {
 		builder = filter.Build(builder)
