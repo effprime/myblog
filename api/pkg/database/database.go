@@ -18,6 +18,7 @@ import (
 type Post struct {
 	Contents string `json:"contents"`
 	Author   string `json:"author"`
+	Category string `json:"category"`
 }
 
 type PostResource struct {
@@ -66,6 +67,7 @@ func PostColumns() []string {
 		"id",
 		"contents",
 		"author",
+		"category",
 		"created_at",
 		"updated_at",
 	}
@@ -103,6 +105,7 @@ func (pf *PaginationFilter) Build(builder sq.SelectBuilder) sq.SelectBuilder {
 
 type PostFilter struct {
 	Author     string
+	Category   string
 	Contents   string
 	CreatedAt  *TimeRange
 	UpdatedAt  *TimeRange
@@ -112,6 +115,9 @@ type PostFilter struct {
 func (pf *PostFilter) Build(builder sq.SelectBuilder) sq.SelectBuilder {
 	if pf.Author != "" {
 		builder = builder.Where(sq.Eq{"author": pf.Author})
+	}
+	if pf.Category != "" {
+		builder = builder.Where(sq.Eq{"category": pf.Category})
 	}
 	if pf.Contents != "" {
 		builder = builder.Where(sq.ILike{"contents": "%" + pf.Contents + "%"})
@@ -134,9 +140,14 @@ type PostsResponse struct {
 	Posts []PostResource
 }
 
+type CategoriesResponse struct {
+	Categories []string
+}
+
 type Database interface {
 	GetPost(ctx context.Context, id string) (*PostResource, error)
 	GetPosts(ctx context.Context, filter *PostFilter) (*PostsResponse, error)
+	GetCategories(ctx context.Context) (*CategoriesResponse, error)
 	SavePost(ctx context.Context, post *Post) error
 	UpdatePost(ctx context.Context, id string, post *Post) error
 	DeletePost(ctx context.Context, id string) error
@@ -232,6 +243,22 @@ func (db *postgresDatabase) GetPosts(ctx context.Context, filter *PostFilter) (*
 	return &PostsResponse{Posts: posts}, nil
 }
 
+func (db *postgresDatabase) GetCategories(ctx context.Context) (*CategoriesResponse, error) {
+	psql := sq.StatementBuilder.PlaceholderFormat(sq.Dollar)
+	builder := psql.Select("DISTINCT category").From(db.settings.Table).OrderBy("category ASC")
+
+	rows, err := db.query(ctx, builder)
+	if err != nil {
+		return nil, err
+	}
+	categories, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return nil, mapDatabaseError(err)
+	}
+
+	return &CategoriesResponse{Categories: categories}, nil
+}
+
 func (db *postgresDatabase) SavePost(ctx context.Context, post *Post) error {
 	now := time.Now()
 	id := uuid.New()
@@ -273,7 +300,7 @@ func (db *postgresDatabase) UpdatePost(ctx context.Context, id string, post *Pos
 	psql := sq.StatementBuilder.PlaceholderFormat(sq.Dollar)
 
 	builder := psql.Update(db.settings.Table).Where(sq.Eq{"id": id})
-	builder = builder.Set("contents", post.Contents).Set("author", post.Author).Set("updated_at", time.Now())
+	builder = builder.Set("contents", post.Contents).Set("author", post.Author).Set("category", post.Category).Set("updated_at", time.Now())
 
 	query, args, err := builder.ToSql()
 	if err != nil {
