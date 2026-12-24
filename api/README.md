@@ -19,7 +19,7 @@ Authentication is injected through the handler package. Public reads remain avai
 | `AUTH0_DOMAIN` | Yes | | Auth0 tenant domain, for example `tenant.us.auth0.com` |
 | `AUTH0_AUDIENCE` | Yes | | Auth0 API identifier/audience |
 
-Run the database migration in `migrations/000001_initial_schema.up.sql`, then start the API:
+Run the migrations in `migrations/000001_initial_schema.up.sql` and `migrations/000002_add_post_categories.up.sql`, then start the API:
 
 ```bash
 DATABASE_DSN="postgres://user:password@localhost:5432/blog?sslmode=disable" go run .
@@ -73,6 +73,7 @@ GET /posts
 Optional query parameters:
 
 - `author`
+- `category`
 - `contents` or `q`
 - `created_at_start`, `created_at_end`
 - `updated_at_start`, `updated_at_end`
@@ -95,7 +96,8 @@ Content-Type: application/json
 
 {
   "contents": "Post contents",
-  "author": "Author name"
+  "author": "Author name",
+  "category": "philosophy"
 }
 ```
 
@@ -109,7 +111,8 @@ Content-Type: application/json
 
 {
   "contents": "Updated contents",
-  "author": "Author name"
+  "author": "Author name",
+  "category": "technology"
 }
 ```
 
@@ -120,6 +123,20 @@ Content-Type: application/json
 ```http
 DELETE /posts/{id}
 ```
+
+### List categories
+
+```http
+GET /categories
+```
+
+Returns categories derived from posts:
+
+```json
+{"Categories":["philosophy","technology","uncategorized"]}
+```
+
+Category values must be lowercase slugs containing lowercase letters, numbers, and hyphens. Categories are created implicitly when a post is created or updated.
 
 ## Docker
 

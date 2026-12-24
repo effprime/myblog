@@ -19,6 +19,7 @@ type Post = {
   id: string
   contents: string
   author: string
+  category: string
   created_at: string
   updated_at: string
 }
@@ -52,11 +53,14 @@ function App() {
   const [identity, setIdentity] = useState<Identity | null>(null)
   const [posts, setPosts] = useState<Post[]>([])
   const [contents, setContents] = useState('')
+  const [category, setCategory] = useState('')
+  const [categories, setCategories] = useState<string[]>([])
   const [status, setStatus] = useState('')
   const [loading, setLoading] = useState(true)
   const [page, setPage] = useState(0)
   const [hasNextPage, setHasNextPage] = useState(false)
   const [editContents, setEditContents] = useState('')
+  const [editCategory, setEditCategory] = useState('')
   const [savingEdit, setSavingEdit] = useState(false)
   const [theme, setTheme] = useState<Theme>(initialTheme)
   const pathname = window.location.pathname
@@ -67,6 +71,7 @@ function App() {
   const isEditPostPage = editPostId !== null
   const isBlogPage = pathname === '/blog'
   const author = identity?.name.trim() || identity?.email.trim() || identity?.subject || ''
+  const selectedCategory = new URLSearchParams(window.location.search).get('category') || ''
 
   async function loadSession() {
     try {
@@ -81,8 +86,9 @@ function App() {
     setStatus('')
     try {
       const offset = nextPage * POSTS_PER_PAGE
+      const categoryQuery = selectedCategory ? `&category=${encodeURIComponent(selectedCategory)}` : ''
       const response = await request<{ Posts: Post[] }>(
-        `/api/posts?limit=${POSTS_PER_PAGE + 1}&offset=${offset}`,
+        `/api/posts?limit=${POSTS_PER_PAGE + 1}&offset=${offset}${categoryQuery}`,
       )
       const loadedPosts = response.Posts || []
       setPosts(loadedPosts.slice(0, POSTS_PER_PAGE))
@@ -107,6 +113,7 @@ function App() {
     try {
       const post = await request<Post>(`/api/posts/${editPostId}`)
       setEditContents(post.contents)
+      setEditCategory(post.category)
     } catch (error) {
       setStatus(error instanceof Error ? error.message : 'Could not load post')
     } finally {
@@ -116,6 +123,7 @@ function App() {
 
   useEffect(() => {
     void loadSession()
+    void loadCategories()
     if (editPostId) {
       void loadPostForEditing()
     } else {
@@ -126,6 +134,11 @@ function App() {
   async function createPost(event: FormEvent) {
     event.preventDefault()
     if (!identity) return
+    const normalizedCategory = categoryToSlug(category)
+    if (!normalizedCategory) {
+      setStatus('Category is required')
+      return
+    }
     setStatus('Saving...')
     try {
       await request<Post>('/api/posts', {
@@ -134,9 +147,10 @@ function App() {
           'Content-Type': 'application/json',
           'X-CSRF-Token': identity.csrfToken,
         },
-        body: JSON.stringify({ contents }),
+        body: JSON.stringify({ contents, author, category: normalizedCategory }),
       })
       setContents('')
+      setCategory('')
       window.location.assign('/blog')
     } catch (error) {
       setStatus(error instanceof Error ? error.message : 'Could not create post')
@@ -146,6 +160,11 @@ function App() {
   async function saveEdit(event: FormEvent) {
     event.preventDefault()
     if (!identity || !editPostId || savingEdit) return
+    const normalizedCategory = categoryToSlug(editCategory)
+    if (!normalizedCategory) {
+      setStatus('Category is required')
+      return
+    }
     setSavingEdit(true)
     setStatus('Saving...')
     try {
@@ -155,7 +174,7 @@ function App() {
           'Content-Type': 'application/json',
           'X-CSRF-Token': identity.csrfToken,
         },
-        body: JSON.stringify({ contents: editContents }),
+        body: JSON.stringify({ contents: editContents, author, category: normalizedCategory }),
       })
       window.location.assign('/blog')
     } catch (error) {
@@ -199,6 +218,23 @@ function App() {
     window.location.assign(destination)
   }
 
+  function categoryToSlug(value: string): string {
+    return value
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+  }
+
+  async function loadCategories() {
+    try {
+      const response = await request<{ Categories: string[] }>('/api/categories')
+      setCategories(response.Categories || [])
+    } catch {
+      setCategories([])
+    }
+  }
+
   return (
     <main className="shell">
       <header className="topbar">
@@ -236,6 +272,15 @@ function App() {
             </p>
             <a className="primary" href="/blog">Read the blog</a>
           </div>
+          {!!categories.length && (
+            <nav className="category-picker" aria-label="Browse categories">
+              {categories.map((value) => (
+                <a key={value} className="category-link" href={`/blog?category=${encodeURIComponent(value)}`}>
+                  {value}
+                </a>
+              ))}
+            </nav>
+          )}
         </section>
       ) : isNewPostPage ? (
         identity ? (
@@ -247,6 +292,19 @@ function App() {
                 Contents
                 <textarea value={contents} onChange={(event) => setContents(event.target.value)} required />
               </label>
+              <label>
+                Category
+                <input
+                  list="category-options"
+                  value={category}
+                  onChange={(event) => setCategory(event.target.value)}
+                  placeholder="philosophy"
+                  required
+                />
+              </label>
+              <datalist id="category-options">
+                {categories.map((value) => <option key={value} value={value} />)}
+              </datalist>
               <button className="primary" type="submit">Publish</button>
             </form>
           </section>
@@ -261,6 +319,19 @@ function App() {
             <p className="eyebrow">Editing as {author}</p>
             <h1 id="edit-title">Edit post</h1>
             <form onSubmit={saveEdit}>
+              <label>
+                Category
+                <input
+                  list="category-options"
+                  value={editCategory}
+                  onChange={(event) => setEditCategory(event.target.value)}
+                  disabled={savingEdit}
+                  required
+                />
+              </label>
+              <datalist id="category-options">
+                {categories.map((value) => <option key={value} value={value} />)}
+              </datalist>
               <label>
                 Contents
                 <textarea
@@ -284,8 +355,9 @@ function App() {
       ) : (
         <>
           <div className="page-heading">
-            <p className="eyebrow">The journal</p>
-            <h1>Recent posts</h1>
+            <p className="eyebrow">{selectedCategory ? `Category: ${selectedCategory}` : 'The journal'}</p>
+            <h1>{selectedCategory ? selectedCategory : 'Recent posts'}</h1>
+            {selectedCategory && <a className="quiet category-clear" href="/blog">All categories</a>}
           </div>
           {loading ? (
             <p className="status" role="status">Loading...</p>
@@ -294,6 +366,7 @@ function App() {
               {posts.map((post) => (
                 <article key={post.id}>
                   <div className="post-meta">
+                    <a className="category-link" href={`/blog?category=${encodeURIComponent(post.category)}`}>{post.category}</a>
                     <span>{post.author.trim() || 'Unknown author'}</span>
                     <time>{new Date(post.created_at).toLocaleDateString()}</time>
                   </div>

@@ -10,7 +10,7 @@ import (
 )
 
 func TestNewPostResourcePreservesPostFields(t *testing.T) {
-	post := &Post{Contents: "Post body", Author: "Ada"}
+	post := &Post{Contents: "Post body", Author: "Ada", Category: "philosophy"}
 	resource := newPostResource(post, "post-id", time.Now())
 
 	values, err := resource.ToColumnValues()
@@ -27,6 +27,9 @@ func TestNewPostResourcePreservesPostFields(t *testing.T) {
 	}
 	if columns["author"] != post.Author {
 		t.Fatalf("author = %v, want %q", columns["author"], post.Author)
+	}
+	if columns["category"] != post.Category {
+		t.Fatalf("category = %v, want %q", columns["category"], post.Category)
 	}
 }
 

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -33,6 +34,7 @@ func (h *Handler) Routes() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /posts", h.GetPosts)
 	mux.HandleFunc("GET /posts/{id}", h.GetPost)
+	mux.HandleFunc("GET /categories", h.GetCategories)
 
 	createPost := http.HandlerFunc(h.CreatePost)
 	updatePost := http.HandlerFunc(h.UpdatePost)
@@ -91,6 +93,7 @@ func (h *Handler) GetPosts(w http.ResponseWriter, r *http.Request) {
 	query := r.URL.Query()
 	filter := &database.PostFilter{
 		Author:   query.Get("author"),
+		Category: query.Get("category"),
 		Contents: firstQueryValue(query, "contents", "q"),
 	}
 
@@ -192,6 +195,16 @@ func (h *Handler) DeletePost(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+func (h *Handler) GetCategories(w http.ResponseWriter, r *http.Request) {
+	categories, err := h.db.GetCategories(r.Context())
+	if err != nil {
+		h.writeDatabaseError(w, err)
+		return
+	}
+
+	writeJSON(w, http.StatusOK, categories)
+}
+
 func (h *Handler) writeDatabaseError(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, database.ErrPostNotFound):
@@ -230,6 +243,13 @@ func validatePost(post database.Post) error {
 	}
 	if strings.TrimSpace(post.Author) == "" {
 		return errors.New("author is required")
+	}
+	category := strings.TrimSpace(post.Category)
+	if category == "" {
+		return errors.New("category is required")
+	}
+	if category != post.Category || !categorySlugPattern.MatchString(category) {
+		return errors.New("category must be a lowercase slug containing letters, numbers, and hyphens")
 	}
 	return nil
 }
@@ -298,3 +318,5 @@ func firstQueryValue(query interface{ Get(string) string }, keys ...string) stri
 	}
 	return ""
 }
+
+var categorySlugPattern = regexp.MustCompile(`^[a-z0-9]+(?:-[a-z0-9]+)*$`)

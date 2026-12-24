@@ -10,6 +10,7 @@ services:
     volumes:
       - postgres-data:/var/lib/postgresql/data
       - ./api/migrations/000001_initial_schema.up.sql:/docker-entrypoint-initdb.d/001_initial_schema.sql:ro
+      - ./api/migrations/000002_add_post_categories.up.sql:/docker-entrypoint-initdb.d/002_add_post_categories.sql:ro
 
   api:
     build:
