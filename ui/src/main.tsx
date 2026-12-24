@@ -366,9 +366,9 @@ function App() {
               {posts.map((post) => (
                 <article key={post.id}>
                   <div className="post-meta">
-                    <a className="category-link" href={`/blog?category=${encodeURIComponent(post.category)}`}>{post.category}</a>
                     <span>{post.author.trim() || 'Unknown author'}</span>
                     <time>{new Date(post.created_at).toLocaleDateString()}</time>
+                    <a className="category-link" href={`/blog?category=${encodeURIComponent(post.category)}`}>{post.category}</a>
                   </div>
                   <div className="post-content">
                     <ReactMarkdown

@@ -52,8 +52,14 @@ func main() {
 	}
 
 	api := handler.NewWithAuth(db, authenticator)
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /health", func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	})
+	mux.Handle("/", api)
+
 	log.Printf("blog API listening on %s", address)
-	if err := http.ListenAndServe(address, api); err != nil {
+	if err := http.ListenAndServe(address, mux); err != nil {
 		log.Fatal(err)
 	}
 }
