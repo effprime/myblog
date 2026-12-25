@@ -53,6 +53,17 @@ Configure this regular web application in Auth0:
 
 Enable RBAC and add API permissions `post:read`, `post:write`, and `post:delete` to the access token. The API also accepts `scope` and `permissions` claims.
 
+## Publishing Docker images
+
+The GitHub Actions workflow at `.github/workflows/publish-images.yml` builds and pushes the API, BFF, and UI images to Docker Hub. Add these repository settings in GitHub (**Settings → Secrets and variables → Actions**):
+
+- Repository variable `DOCKERHUB_USERNAME`: your Docker Hub username.
+- Repository secret `DOCKERHUB_TOKEN`: a Docker Hub access token with read/write permissions. Use a token rather than your Docker Hub password.
+
+Create the Docker Hub repositories `myblog-api`, `myblog-bff`, and `myblog-ui` under that account and set them public if anyone should be able to pull them.
+
+The workflow publishes on pushes to any branch or tag. Each image gets a tag derived from the branch or tag name (branch slashes are converted to hyphens) plus a `sha-<commit>` tag. You can also run it from **Actions → Publish Docker images → Run workflow** and enter a branch or tag name in `ref`. It does not run for pull requests. Only people with write access to this GitHub repository can push commits or manually run the publishing workflow; anyone can pull images if their Docker Hub repositories are public.
+
 ## Individual projects
 
 ```bash

@@ -1,0 +1,69 @@
+name: Publish Docker images
+
+on:
+  push:
+    branches:
+      - "**"
+    tags:
+      - "**"
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Branch or tag to build (defaults to the selected ref)
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    name: Build and push ${{ matrix.image }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - image: myblog-api
+            context: ./api
+          - image: myblog-bff
+            context: ./bff
+          - image: myblog-ui
+            context: ./ui
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || github.ref }}
+
+      - name: Derive Docker tag from branch or tag
+        id: image-tag
+        env:
+          REF_NAME: ${{ inputs.ref || github.ref_name }}
+        run: |
+          tag="$(printf '%s' "$REF_NAME" | sed -E 's/[^A-Za-z0-9_.-]+/-/g; s/^[.-]+//; s/[.-]+$//')"
+          tag="${tag:0:128}"
+          if [ -z "$tag" ]; then
+            echo "Could not derive a valid Docker tag from ref: $REF_NAME" >&2
+            exit 1
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "short_sha=$(git rev-parse --short=7 HEAD)" >> "$GITHUB_OUTPUT"
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to Docker Hub
+        uses: docker/login-action@v3
+        with:
+          username: ${{ vars.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Build and push
+        uses: docker/build-push-action@v6
+        with:
+          context: ${{ matrix.context }}
+          push: true
+          tags: |
+            ${{ vars.DOCKERHUB_USERNAME }}/${{ matrix.image }}:${{ steps.image-tag.outputs.tag }}
+            ${{ vars.DOCKERHUB_USERNAME }}/${{ matrix.image }}:sha-${{ steps.image-tag.outputs.short_sha }}
