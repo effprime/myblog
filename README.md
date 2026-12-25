@@ -62,7 +62,7 @@ The GitHub Actions workflow at `.github/workflows/publish-images.yml` builds and
 
 Create the Docker Hub repositories `myblog-api`, `myblog-bff`, and `myblog-ui` under that account and set them public if anyone should be able to pull them.
 
-The workflow only publishes when manually started from **Actions → Publish Docker images → Run workflow**. Choose a branch or Git tag using GitHub's ref selector. Branch builds publish as `sha-<commit>`; Git-tag builds publish under the selected tag name (characters Docker does not allow are converted to hyphens) and also get a `sha-<commit>` alias. It does not publish automatically on pushes or run for pull requests. Only people with write access to this GitHub repository can manually run the workflow; anyone can pull images if their Docker Hub repositories are public.
+The workflow only publishes when manually started from **Actions → Publish Docker images → Run workflow**. Choose a branch or Git tag using GitHub's ref selector. Branch builds publish using the short commit hash as the image tag; Git-tag builds publish under the selected tag name (characters Docker does not allow are converted to hyphens) and also get the short commit hash as an alias. It does not publish automatically on pushes or run for pull requests. Only people with write access to this GitHub repository can manually run the workflow; anyone can pull images if their Docker Hub repositories are public.
 
 ## Individual projects
 

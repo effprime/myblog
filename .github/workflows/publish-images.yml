@@ -34,7 +34,7 @@ jobs:
           if [ "$REF_TYPE" = "tag" ]; then
             tag="$(printf '%s' "$REF_NAME" | sed -E 's/[^A-Za-z0-9_.-]+/-/g; s/^[.-]+//; s/[.-]+$//')"
           else
-            tag="sha-${short_sha}"
+            tag="$short_sha"
           fi
           tag="${tag:0:128}"
           if [ -z "$tag" ]; then
@@ -62,7 +62,7 @@ jobs:
         run: |
           echo "Publishing Docker image tag: ${IMAGE}:${TAG}"
           if [ "$REF_TYPE" = "tag" ]; then
-            echo "Also publishing SHA alias: ${IMAGE}:sha-${SHORT_SHA}"
+            echo "Also publishing commit alias: ${IMAGE}:${SHORT_SHA}"
           fi
 
       - name: Build and push
@@ -72,4 +72,4 @@ jobs:
           push: true
           tags: |
             ${{ secrets.DOCKERHUB_USERNAME }}/${{ matrix.image }}:${{ steps.image-tag.outputs.tag }}
-            ${{ github.ref_type == 'tag' && format('{0}/{1}:sha-{2}', secrets.DOCKERHUB_USERNAME, matrix.image, steps.image-tag.outputs.short_sha) || '' }}
+            ${{ github.ref_type == 'tag' && format('{0}/{1}:{2}', secrets.DOCKERHUB_USERNAME, matrix.image, steps.image-tag.outputs.short_sha) || '' }}
