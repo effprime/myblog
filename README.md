@@ -57,7 +57,7 @@ Enable RBAC and add API permissions `post:read`, `post:write`, and `post:delete`
 
 The GitHub Actions workflow at `.github/workflows/publish-images.yml` builds and pushes the API, BFF, and UI images to Docker Hub. Add these repository settings in GitHub (**Settings → Secrets and variables → Actions**):
 
-- Repository variable `DOCKERHUB_USERNAME`: your Docker Hub username.
+- Repository secret `DOCKERHUB_USERNAME`: your Docker Hub username.
 - Repository secret `DOCKERHUB_TOKEN`: a Docker Hub access token with read/write permissions. Use a token rather than your Docker Hub password.
 
 Create the Docker Hub repositories `myblog-api`, `myblog-bff`, and `myblog-ui` under that account and set them public if anyone should be able to pull them.
