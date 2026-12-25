@@ -1,17 +1,7 @@
 name: Publish Docker images
 
 on:
-  push:
-    branches:
-      - "**"
-    tags:
-      - "**"
   workflow_dispatch:
-    inputs:
-      ref:
-        description: Branch or tag to build (defaults to the selected ref)
-        required: false
-        type: string
 
 permissions:
   contents: read
@@ -33,13 +23,11 @@ jobs:
     steps:
       - name: Check out source
         uses: actions/checkout@v4
-        with:
-          ref: ${{ inputs.ref || github.ref }}
 
       - name: Derive Docker tag from branch or tag
         id: image-tag
         env:
-          REF_NAME: ${{ inputs.ref || github.ref_name }}
+          REF_NAME: ${{ github.ref_name }}
         run: |
           tag="$(printf '%s' "$REF_NAME" | sed -E 's/[^A-Za-z0-9_.-]+/-/g; s/^[.-]+//; s/[.-]+$//')"
           tag="${tag:0:128}"
