@@ -47,6 +47,17 @@ jobs:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
 
+      - name: Show image tags
+        env:
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          IMAGE: ${{ matrix.image }}
+          TAG: ${{ steps.image-tag.outputs.tag }}
+          SHORT_SHA: ${{ steps.image-tag.outputs.short_sha }}
+        run: |
+          echo "Docker image references to push:"
+          echo "  ${DOCKERHUB_USERNAME}/${IMAGE}:${TAG}"
+          echo "  ${DOCKERHUB_USERNAME}/${IMAGE}:sha-${SHORT_SHA}"
+
       - name: Build and push
         uses: docker/build-push-action@v6
         with:
