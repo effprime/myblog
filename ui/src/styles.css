@@ -218,7 +218,7 @@ article {
 .post-content .hljs-title, .post-content .hljs-built_in, .post-content .hljs-type { color: #8bd5f7; }
 .post-content .hljs-attr, .post-content .hljs-property, .post-content .hljs-params { color: #d8b6ff; }
 .post-content .katex-display { max-width: 100%; overflow-x: auto; overflow-y: hidden; padding: 4px 0; }
-.post-content table { display: block; max-width: 100%; overflow-x: auto; border-collapse: collapse; }
+.post-content table { display: block; max-width: 100%; margin-bottom: 1em; overflow-x: auto; border-collapse: collapse; }
 .post-content th, .post-content td { border: 1px solid var(--line); padding: 7px 10px; text-align: left; }
 .post-meta {
   display: flex;
